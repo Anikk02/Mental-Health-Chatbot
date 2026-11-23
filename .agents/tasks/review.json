@@ -1,0 +1,10 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "severity": "LOW",
+      "description": "The medium-severity caution note folded into the identity block in rag/engine.py is truncated mid-sentence in production by rag/context_builder.py's 300-char identity_reserve cap: the real lamira_identity.json identity block (190 chars) plus the caution note (141 chars) totals 331 chars, so the slice drops \"assuming an immediate crisis.\" and keeps only \"...check in on their safety without\". The existing unit test uses a shorter synthetic identity block and doesn't catch this. Does not break functionality (the model still gets the warmth/validation instruction), but the safety-relevant back half of the sentence never reaches the model. Fix by raising identity_reserve (e.g. to ~350) or reserving space for the caution note independently of the base identity block.",
+      "location": "backend/app/rag/context_builder.py (identity_reserve/reserved_chars computation); note appended in backend/app/rag/engine.py's augment_prompt, severity == \"medium\" branch"
+    }
+  ]
+}
