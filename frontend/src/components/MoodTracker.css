@@ -75,6 +75,33 @@
 }
 
 /* ================================
+   ESCALATIONS
+   ================================ */
+
+.risk-badge-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.escalation-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #a10000;
+}
+
+.escalation-pill {
+  background: #ffe3e3;
+  color: #a10000;
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-weight: 600;
+}
+
+/* ================================
    GRID
    ================================ */
 
@@ -132,6 +159,56 @@
 .meter-fill {
   height: 100%;
   background: #2fa99b;
+}
+
+/* ================================
+   TOP TRIGGERS
+   ================================ */
+
+.trigger-list {
+  margin-top: 18px;
+}
+
+.trigger-list-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0b5a54;
+}
+
+.trigger-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.trigger-label {
+  flex: 0 0 110px;
+  color: #084c42;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trigger-bar-track {
+  flex: 1;
+  height: 8px;
+  background: #e0f3ef;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.trigger-bar-fill {
+  height: 100%;
+  background: #2fa99b;
+}
+
+.trigger-count {
+  flex: 0 0 24px;
+  text-align: right;
+  color: #0b6b61;
 }
 
 /* ================================

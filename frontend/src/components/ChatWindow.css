@@ -91,11 +91,21 @@
    ================================ */
 
 .bubble {
-  max-width: 72%;
+  max-width: clamp(60%, 70vw, 640px);
   padding: 12px 14px;
   border-radius: 14px;
   font-size: 14px;
   line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .bubble {
+    max-width: 85%;
+  }
+
+  .chat-header-enhanced {
+    padding: 8px 10px;
+  }
 }
 
 .bubble.user {

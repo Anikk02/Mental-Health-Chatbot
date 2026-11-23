@@ -7,34 +7,54 @@ const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost:8000";
 // -----------------------
 const ACCESS_KEY = "mentalchat_token";
 const REFRESH_KEY = "mentalchat_refresh";
-const USER_KEY = "mc_user";
 
 function getAccessToken() {
-  return localStorage.getItem(ACCESS_KEY);
+  return sessionStorage.getItem(ACCESS_KEY);
 }
 
 function getRefreshToken() {
-  return localStorage.getItem(REFRESH_KEY);
+  return sessionStorage.getItem(REFRESH_KEY);
 }
 
 function setTokens(access, refresh) {
-  if (access) localStorage.setItem(ACCESS_KEY, access);
-  if (refresh) localStorage.setItem(REFRESH_KEY, refresh);
+  if (access) sessionStorage.setItem(ACCESS_KEY, access);
+  if (refresh) sessionStorage.setItem(REFRESH_KEY, refresh);
 }
 
-// -----------------------
-// Refresh queue handling
-// -----------------------
-let isRefreshing = false;
-let refreshSubscribers = [];
-
-function onAccessTokenFetched(newToken) {
-  refreshSubscribers.forEach((cb) => cb(newToken));
-  refreshSubscribers = [];
+function clearTokens() {
+  sessionStorage.removeItem(ACCESS_KEY);
+  sessionStorage.removeItem(REFRESH_KEY);
+  window.dispatchEvent(new Event("lamira:auth-expired"));
 }
 
-function addRefreshSubscriber(callback) {
-  refreshSubscribers.push(callback);
+// All simultaneous 401 responses wait for the same refresh operation.
+let refreshPromise = null;
+
+function refreshAccessToken() {
+  if (!refreshPromise) {
+    const refreshToken = getRefreshToken();
+    if (!refreshToken) {
+      return Promise.reject(new Error("No refresh token is available"));
+    }
+
+    refreshPromise = axios
+      .post(`${API_BASE}/api/auth/refresh`, {
+        refresh_token: refreshToken,
+      })
+      .then((response) => {
+        const { access_token, refresh_token } = response.data;
+        if (!access_token || !refresh_token) {
+          throw new Error("The refresh response did not contain a token pair");
+        }
+        setTokens(access_token, refresh_token);
+        return access_token;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return refreshPromise;
 }
 
 const api = axios.create({
@@ -65,40 +85,27 @@ api.interceptors.response.use(
       return Promise.reject({ twoFactorRequired: true });
     }
 
-    // Expired access token → attempt refresh
-    if (err.response?.status === 401 && !originalReq._retry) {
+    const isLoginRequest = originalReq?.url?.includes("/api/auth/login");
+    const isRefreshRequest = originalReq?.url?.includes("/api/auth/refresh");
+
+    // Retry each failed request once after one shared token refresh.
+    if (
+      err.response?.status === 401 &&
+      originalReq &&
+      !originalReq._retry &&
+      !isLoginRequest &&
+      !isRefreshRequest
+    ) {
       originalReq._retry = true;
-
-      const refreshToken = getRefreshToken();
-      if (!refreshToken) {
-        return Promise.reject(err);
+      try {
+        const accessToken = await refreshAccessToken();
+        originalReq.headers = originalReq.headers || {};
+        originalReq.headers.Authorization = `Bearer ${accessToken}`;
+        return api(originalReq);
+      } catch (refreshErr) {
+        clearTokens();
+        return Promise.reject(refreshErr);
       }
-
-      // If a refresh is already happening → wait
-      if (!isRefreshing) {
-        isRefreshing = true;
-        try {
-          const r = await axios.post(`${API_BASE}/api/auth/refresh`, {
-            refresh_token: refreshToken,
-          });
-          const { access_token, refresh_token } = r.data;
-
-          setTokens(access_token, refresh_token);
-          isRefreshing = false;
-          onAccessTokenFetched(access_token);
-        } catch (refreshErr) {
-          isRefreshing = false;
-          return Promise.reject(refreshErr);
-        }
-      }
-
-      // Queue the retry until refresh finishes
-      return new Promise((resolve) => {
-        addRefreshSubscriber((newToken) => {
-          originalReq.headers.Authorization = `Bearer ${newToken}`;
-          resolve(api(originalReq));
-        });
-      });
     }
 
     return Promise.reject(err);

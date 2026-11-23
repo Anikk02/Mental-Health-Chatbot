@@ -4,9 +4,11 @@ import "./ResponseAnalysis.css";
 import { fetchResponseAnalysis } from "../api/apiClient";
 import { motion } from "framer-motion";
 import { FiBarChart2, FiMessageCircle, FiBookOpen, FiTrendingUp } from "react-icons/fi";
+import StatusMessage from "./StatusMessage";
 
 export default function ResponseAnalysis({ userId }) {
   const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     async function load() {
@@ -15,21 +17,16 @@ export default function ResponseAnalysis({ userId }) {
         setData(r.data || {});
       } catch (e) {
         console.error("analysis fetch error", e);
+        setError("We couldn't load the response analysis. Please try again later.");
       }
     }
     load();
   }, [userId]);
 
+  if (error) return <StatusMessage kind="error">{error}</StatusMessage>;
+
   if (!data)
-    return (
-      <motion.div
-        className="muted"
-        initial={{ opacity: 0.4 }}
-        animate={{ opacity: 1 }}
-      >
-        Loading analysis...
-      </motion.div>
-    );
+    return <StatusMessage kind="loading">Loading analysis...</StatusMessage>;
 
   const insightCards = [
     {
@@ -86,6 +83,17 @@ export default function ResponseAnalysis({ userId }) {
           </motion.div>
         ))}
       </div>
+
+      {data.short_responses?.length > 0 && (
+        <details className="short-responses-details">
+          <summary>Short responses ({data.short_responses.length})</summary>
+          <ul className="short-responses-list">
+            {data.short_responses.map((item, i) => (
+              <li key={i}>{item.response}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </motion.div>
   );
 }

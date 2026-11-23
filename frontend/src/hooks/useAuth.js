@@ -20,7 +20,23 @@ export function AuthProvider({ children }) {
   // 🔹 HYDRATE FROM SESSION STORAGE ONLY
   useEffect(() => {
     const stored = sessionStorage.getItem(USER_KEY);
-    setUser(stored ? JSON.parse(stored) : null);
+    try {
+      setUser(stored ? JSON.parse(stored) : null);
+    } catch {
+      sessionStorage.removeItem(USER_KEY);
+      setUser(null);
+    }
+
+    function handleAuthExpired() {
+      sessionStorage.removeItem(USER_KEY);
+      setPending2FAUser(null);
+      setUser(null);
+    }
+
+    window.addEventListener("lamira:auth-expired", handleAuthExpired);
+    return () => {
+      window.removeEventListener("lamira:auth-expired", handleAuthExpired);
+    };
   }, []);
 
   function storeUser(u) {
@@ -62,10 +78,19 @@ export function AuthProvider({ children }) {
 
   async function verify2FA(payload) {
     try {
-      await confirm2FAVerify({
+      const response = await confirm2FAVerify({
         username: pending2FAUser,
         ...payload,
       });
+
+      const { access_token, refresh_token } = response.data;
+      if (!access_token || !refresh_token) {
+        return { error: "The server did not return an authenticated session" };
+      }
+
+      sessionStorage.setItem(ACCESS_KEY, access_token);
+      sessionStorage.setItem(REFRESH_KEY, refresh_token);
+      storeUser({ username: pending2FAUser });
       setPending2FAUser(null);
       return { ok: true };
     } catch {

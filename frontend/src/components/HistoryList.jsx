@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { fetchHistory } from "../api/apiClient";
 import { motion } from "framer-motion";
-import { FiClock, FiMessageCircle, FiUser, FiCornerDownRight } from "react-icons/fi";
+import { FiClock, FiMessageCircle, FiUser, FiCornerDownRight, FiAlertTriangle } from "react-icons/fi";
+import StatusMessage from "./StatusMessage";
 import "./HistoryList.css";
 
 export default function HistoryList({ userId }) {
   const [items, setItems] = useState([]);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
   async function load() {
@@ -24,6 +26,7 @@ export default function HistoryList({ userId }) {
       setItems(list);
     } catch (e) {
       console.error("history fetch error", e);
+      setError("We couldn't load your conversation history. Please try again later.");
       setItems([]);
     }
   }
@@ -31,6 +34,7 @@ export default function HistoryList({ userId }) {
   if (userId) load();
 }, [userId]);
 
+  if (error) return <StatusMessage kind="error">{error}</StatusMessage>;
 
   if (!items.length) {
     return (
@@ -66,7 +70,18 @@ export default function HistoryList({ userId }) {
               <div className="history-header">
                 <FiClock className="h-icon" />
                 <span className="h-time">{time}</span>
+                {(it.crisis_flag || it.risk_intensity_score > 0.4) && (
+                  <span className="history-risk-badge">
+                    <FiAlertTriangle /> Risk
+                  </span>
+                )}
               </div>
+
+              {it.emotion_labels && (
+                <div className="history-emotion-labels muted">
+                  {it.emotion_labels}
+                </div>
+              )}
 
               {/* USER MESSAGE */}
               <div className="history-section">

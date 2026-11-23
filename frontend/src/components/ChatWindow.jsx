@@ -18,32 +18,30 @@ export default function ChatWindow({ userId }) {
   const { user } = useAuth();
 
   // ------------------ Formatting helpers ------------------
-  // Format bot text:
-  //  - insert line breaks before "1.", "2.", etc.
-  //  - wrap subpoint titles (text before colon after a number) with a span
-  //  - return HTML string (we render with dangerouslySetInnerHTML for bot)
+  // Format bot text into a structured list of lines, each either a plain
+  // line of text or a numbered subpoint with a title before the colon.
+  // Returns Array<{title: string|null, text: string}>.
   function formatMessage(text) {
-    if (!text) return "";
+    if (!text) return [];
 
     let s = String(text).trim();
 
     // insert newline before every numbered bullet "1.", "2." etc.
     s = s.replace(/(\d+\.)/g, "\n$1");
 
-    // wrap the subpoint title (text after number until the next colon) in a span
-    // Example: "1. Challenge negative thoughts: do X" -> '1. <span class="subpoint-title">Challenge negative thoughts:</span> do X'
-    s = s.replace(/(\d+\.)\s*([^:]+:)/g, '$1 <span class="subpoint-title">$2</span>');
-
-    // Now split lines and wrap them in <div>
-    const lines = s.split("\n").map((line) => {
-      const clean = line.trim();
-      if (!clean) return "";
-      // We intentionally DO NOT escape here so span remains HTML.
-      // If you later need to allow arbitrary user HTML, you must sanitize it.
-      return `<div>${clean}</div>`;
-    });
-
-    return lines.join("");
+    return s
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        // Numbered subpoint: "1. Challenge negative thoughts: do X"
+        const match = line.match(/^(\d+\.)\s*([^:]+:)\s*(.*)$/);
+        if (match) {
+          const [, number, title, rest] = match;
+          return { title: `${number} ${title}`, text: rest };
+        }
+        return { title: null, text: line };
+      });
   }
 
   // ------------------ LOAD HISTORY ------------------
@@ -66,7 +64,11 @@ export default function ChatWindow({ userId }) {
       const formatted = [];
       [...docs].reverse().forEach((d) => {
         formatted.push({ from: "user", text: d.user_input });
-        formatted.push({ from: "bot", text: d.model_response });
+        formatted.push({
+          from: "bot",
+          lines: formatMessage(d.model_response || ""),
+          crisis: d.crisis_flag,
+        });
       });
 
       setMessages(formatted);
@@ -104,8 +106,8 @@ export default function ChatWindow({ userId }) {
       const res = await postChat(payload);
       const rawBotMsg = res.data.bot_response || "I'm here to help.";
 
-      // format the response HTML BEFORE storing
-      const botMsg = formatMessage(rawBotMsg); // <-- important
+      // format the response into structured lines BEFORE storing
+      const lines = formatMessage(rawBotMsg);
 
       await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
 
@@ -113,7 +115,7 @@ export default function ChatWindow({ userId }) {
         ...prev,
         {
           from: "bot",
-          text: botMsg,     // formatted HTML
+          lines,
           crisis: res.data.crisis,
           time: new Date(),
         },
@@ -122,6 +124,15 @@ export default function ChatWindow({ userId }) {
       if (liveRef.current) liveRef.current.textContent = `New reply: ${rawBotMsg}`;
     } catch (err) {
       console.error("send error", err);
+      setMessages((prev) => [
+        ...prev,
+        {
+          from: "bot",
+          lines: [{ title: null, text: "I couldn't send that — please try again." }],
+          crisis: false,
+          time: new Date(),
+        },
+      ]);
     } finally {
       setIsTyping(false);
       setLoading(false);
@@ -157,7 +168,7 @@ export default function ChatWindow({ userId }) {
         <AnimatePresence>
           {messages.map((m, i) => (
             <motion.div
-              key={i + "-" + (m.text || "").slice(0, 10)}
+              key={i + "-" + ((m.from === "bot" ? m.lines?.[0]?.text : m.text) || "").slice(0, 10)}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
@@ -172,11 +183,16 @@ export default function ChatWindow({ userId }) {
               {/* MESSAGE BUBBLE */}
               <div className={`bubble ${m.from}`}>
                 {m.from === "bot" ? (
-                  // Bot messages are pre-formatted HTML
-                  <div
-                    className="bubble-text"
-                    dangerouslySetInnerHTML={{ __html: m.text }}
-                  />
+                  <div className="bubble-text">
+                    {m.lines?.map((line, li) => (
+                      <div key={li}>
+                        {line.title && (
+                          <span className="subpoint-title">{line.title}</span>
+                        )}{" "}
+                        {line.text}
+                      </div>
+                    ))}
+                  </div>
                 ) : (
                   <div className="bubble-text">{m.text}</div>
                 )}

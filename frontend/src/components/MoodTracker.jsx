@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { fetchMood } from "../api/apiClient";
 import { motion } from "framer-motion";
+import StatusMessage from "./StatusMessage";
 import "./MoodTracker.css";
 
 import {
@@ -15,6 +16,7 @@ import {
 
 export default function MoodTracker({ userId }) {
   const [stats, setStats] = useState(null);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     async function load() {
@@ -23,12 +25,15 @@ export default function MoodTracker({ userId }) {
         setStats(r.data || {});
       } catch (e) {
         console.error("mood error", e);
+        setError("We couldn't load your mood stats. Please try again later.");
       }
     }
     load();
   }, [userId]);
 
-  if (!stats) return <div className="muted">Loading mood stats…</div>;
+  if (error) return <StatusMessage kind="error">{error}</StatusMessage>;
+
+  if (!stats) return <StatusMessage kind="loading">Loading mood stats…</StatusMessage>;
 
   const emotions = stats.emotion_counts || {};
   const triggers = stats.trigger_counts || {};
@@ -64,8 +69,21 @@ export default function MoodTracker({ userId }) {
 
       {/* ===== Mental State Overview ===== */}
       <div className="mood-overview">
-        <div className={`risk-badge risk-${riskLevel.toLowerCase()}`}>
-          <FiShield /> Current Risk Level: {riskLevel}
+        <div className="risk-badge-row">
+          <div className={`risk-badge risk-${riskLevel.toLowerCase()}`}>
+            <FiShield /> Current Risk Level: {riskLevel}
+          </div>
+
+          {Object.keys(escalations).length > 0 && (
+            <div className="escalation-row">
+              <FiAlertTriangle className="mood-icon risk" />
+              {Object.entries(escalations).map(([label, count]) => (
+                <span key={label} className="escalation-pill">
+                  {label}: {count}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="overview-row">
@@ -135,6 +153,32 @@ export default function MoodTracker({ userId }) {
           <div className="mood-label">Avg Input Length</div>
         </div>
       </div>
+
+      {/* ===== TOP TRIGGERS ===== */}
+      {Object.keys(triggers).length > 0 && (
+        <div className="trigger-list">
+          <h4 className="trigger-list-title">Top triggers</h4>
+          {Object.entries(triggers)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 5)
+            .map(([label, count], idx) => {
+              const max = Math.max(...Object.values(triggers));
+              const width = max ? Math.round((count / max) * 100) : 0;
+              return (
+                <div className="trigger-row" key={label}>
+                  <span className="trigger-label">{label}</span>
+                  <div className="trigger-bar-track">
+                    <div
+                      className="trigger-bar-fill"
+                      style={{ width: `${width}%` }}
+                    />
+                  </div>
+                  <span className="trigger-count">{count}</span>
+                </div>
+              );
+            })}
+        </div>
+      )}
 
       {/* ===== CTA ===== */}
       <motion.div className="risk-cta">

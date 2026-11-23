@@ -133,3 +133,13 @@ body[data-theme="sage"] {
   color: #6b8f8a;
   font-size: 14px;
 }
+
+.status-error {
+  color: #a10000;
+  background: #fff1f0;
+  border: 1px solid #f3c2bf;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  margin-bottom: 12px;
+}

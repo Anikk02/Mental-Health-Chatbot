@@ -73,6 +73,32 @@
 }
 
 /* ================================
+   SHORT RESPONSES
+   ================================ */
+
+.short-responses-details {
+  margin-top: 16px;
+  font-size: 14px;
+  color: #084c42;
+}
+
+.short-responses-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #0b5a54;
+}
+
+.short-responses-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+}
+
+.short-responses-list li {
+  margin-bottom: 6px;
+  color: #0b6b61;
+}
+
+/* ================================
    SHARED
    ================================ */
 
