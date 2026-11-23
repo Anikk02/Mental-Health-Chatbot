@@ -1,0 +1,7 @@
+{
+  "task_id": "task-rag-classifier-ui-upgrade",
+  "task_description": "Port the already-written reference backend (layered ml/rag/services/api/db/core/models rebuild) and the already-fixed frontend bugfix files from the main checkout (c:/AMD/Lamira/backend/app, c:/AMD/Lamira/frontend/src) into the worktree, apply the gap-fixes design.md identified against that reference (severity-aware crisis routing, compound self-harm phrase, restored generation params, lock-guarded classifier/embedder warmup, truncation-budget fix, session-id precedence fix, history projection, 2FA disable endpoint), and modernize the chat/mood/history/analysis UI (loading/error states, tracker enhancements, bot-message rendering without dangerouslySetInnerHTML, visual polish) using only already-installed dependencies. Goal: stronger, more focused chat responses backed by working classifiers and real conversational RAG memory, plus a safer and more informative frontend.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}

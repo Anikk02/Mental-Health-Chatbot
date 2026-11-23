@@ -1,0 +1,51 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "id": 1,
+      "severity": "HIGH",
+      "status": "resolved",
+      "title": "Medium-severity retrieval fix never updated the gate that actually controls retrieval",
+      "location": "design.md: 'Crisis regex design' / 'Invariant ownership'; rag/engine.py augment_prompt",
+      "description": "The design kept 'is_crisis = severity != \"none\"' as a local for the identity-question short-circuit, but the reference code's retrieval gate ('if user_id and not is_crisis') and greeting gate ('if is_greeting and not is_crisis') used that same boolean, still True for medium severity, so both blocks kept being skipped for medium turns.",
+      "resolution": "design.md now gives a literal diff against rag/engine.py changing both gates to 'severity != \"high\"', with an explicit note that leaving either as 'not is_crisis' reproduces the bug (see item 17 in 'Third revision' section)."
+    },
+    {
+      "id": 2,
+      "severity": "HIGH",
+      "status": "resolved",
+      "title": "Medium-severity caution prefix breaks the previously-fixed truncation-budget invariant",
+      "location": "design.md: 'Crisis regex design' (caution-line prefix) vs 'Prompt layout and truncation budget' (identity_reserve fix)",
+      "description": "The truncation fix depends on 'body' starting with exactly 'identity_block'. Prepending a caution line 'ahead of the identity block' broke that assumption and reintroduced the negative/incorrect-budget bug class the prior two review rounds already fixed.",
+      "resolution": "The caution text is now folded into identity_block itself before any budget math runs, preserving the existing slicing invariant; cross-referenced in 'Prompt layout and truncation budget' and covered by verification-plan item 2a (see item 18)."
+    },
+    {
+      "id": 3,
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "Medium-severity caution text is both 'hardcoded' and claimed to be 'JSON-sourced', and the cited JSON field doesn't contain it",
+      "location": "design.md: 'Crisis regex design'",
+      "description": "The design quoted a literal caution sentence while claiming it was sourced from safety_guidelines.json's crisis_acknowledgment field, which contains unrelated disclaimer text with none of the quoted wording.",
+      "resolution": "design.md now states plainly the sentence is a deliberately hardcoded string, not derived from any JSON field, and explains why (see item 19)."
+    },
+    {
+      "id": 4,
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "Classifier/embedder warmup fix doesn't extend 503/readiness gating to the /api/chat request path",
+      "location": "design.md: 'Async/event-loop handling' (classifier_ready/embedder_ready fix)",
+      "description": "The fix added readiness flags consumed only by /health. Neither api/routes/chat.py nor ChatService.process checked app.state.classifier_ready/embedder_ready, and classifier/embedder lazy-load with no lock, unlike ModelManager.",
+      "resolution": "design.md now requires an asyncio.Lock-guarded load-once pattern for classifier_core/Embedder and a ChatService.process check that raises ModelNotReadyError (503) when the classifier/embedder isn't ready, with a new verification-plan case (see item 20)."
+    },
+    {
+      "id": 5,
+      "severity": "MEDIUM",
+      "status": "resolved",
+      "title": "model_manager._generate_sync silently drops temperature/do_sample versus the current flat main.py, unflagged anywhere in the design",
+      "location": "design.md: reference-implementation audit table (ML/Main rows marked 'Matches plan'/'Port as-is')",
+      "description": "The reference ml/model_manager.py._generate_sync omits temperature=0.8/do_sample=True present in the current flat main.py's generation call, an unflagged behavior change.",
+      "resolution": "Added a second documented-deviation note in 'Technology stack' requiring temperature=0.8/do_sample=True to be restored, and updated the ML audit-table row to name this as one of three real gaps (see item 21)."
+    }
+  ],
+  "reviewDoc": "c:/AMD/Lamira/.worktrees/rag-classifier-ui-upgrade/.agents/tasks/design-review.md"
+}
