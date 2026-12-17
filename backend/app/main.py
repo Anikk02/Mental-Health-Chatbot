@@ -47,7 +47,6 @@ async def lifespan(app: FastAPI):
     async def warmup():
         """Warm independent external dependencies without blocking app startup."""
         smtp_check = asyncio.create_task(mail_service.check_connection())
-        classifier_check = asyncio.create_task(warm_classifier())
         try:
             await check_database()
             app.state.database_ready = True
@@ -67,21 +66,7 @@ async def lifespan(app: FastAPI):
             app.state.model_error = True
             logger.exception("Chat model could not be loaded during startup")
         app.state.smtp_reachable = await smtp_check
-        await classifier_check
         logger.info("Lamira backend dependency checks finished")
-
-    async def warm_classifier():
-        """Warm optional sentiment analysis without making chat depend on it."""
-        try:
-            from .ml.classifier_core import load_classifier
-
-            await asyncio.to_thread(load_classifier)
-            app.state.classifier_ready = True
-        except Exception:
-            app.state.classifier_ready = False
-            logger.exception(
-                "Sentiment classifier could not be loaded; chat remains available"
-            )
 
     warmup_task = asyncio.create_task(warmup())
     yield
