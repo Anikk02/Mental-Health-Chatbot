@@ -89,3 +89,6 @@ Dockerfile
 backend/.dockerignore
 chatbot/
 .editorconfig
+.agents/
+.agents
+.worktrees
