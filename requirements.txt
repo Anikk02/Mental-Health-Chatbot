@@ -5,7 +5,7 @@ pydantic==1.10.12
 python-multipart==0.0.20
 
 # Torch & Transformers
-torch==2.2.0
+torch==2.9.0
 transformers==4.36.2
 sentencepiece==0.2.0
 
