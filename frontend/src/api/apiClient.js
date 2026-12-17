@@ -27,7 +27,6 @@ function clearTokens() {
   window.dispatchEvent(new Event("lamira:auth-expired"));
 }
 
-// All simultaneous 401 responses wait for the same refresh operation.
 let refreshPromise = null;
 
 function refreshAccessToken() {
@@ -38,9 +37,11 @@ function refreshAccessToken() {
     }
 
     refreshPromise = axios
-      .post(`${API_BASE}/api/auth/refresh`, {
-        refresh_token: refreshToken,
-      })
+      .post(
+        `${API_BASE}/api/auth/refresh`,
+        { refresh_token: refreshToken },
+        { timeout: 20000 }
+      )
       .then((response) => {
         const { access_token, refresh_token } = response.data;
         if (!access_token || !refresh_token) {
@@ -85,10 +86,9 @@ api.interceptors.response.use(
       return Promise.reject({ twoFactorRequired: true });
     }
 
-    const isLoginRequest = originalReq?.url?.includes("/api/auth/login");
-    const isRefreshRequest = originalReq?.url?.includes("/api/auth/refresh");
-
-    // Retry each failed request once after one shared token refresh.
+    const requestUrl = originalReq?.url || "";
+    const isLoginRequest = requestUrl.includes("/api/auth/login");
+    const isRefreshRequest = requestUrl.includes("/api/auth/refresh");
     if (
       err.response?.status === 401 &&
       originalReq &&
@@ -129,7 +129,7 @@ export const verifyEmail = (token, uid) =>
   api.get(`/api/auth/verify-email?token=${token}&uid=${uid}`);
 
 export const resendVerification = (email) =>
-  api.post(`/api/auth/resend-verification?email=${email}`);
+  api.post("/api/auth/resend-verification", null, { params: { email } });
 
 
 export const requestPasswordReset = (email) =>
@@ -139,8 +139,8 @@ export const confirmPasswordReset = (token, new_password) =>
   api.post("/api/auth/password-reset/confirm", { token, new_password });
 
 // 2FA
-export const request2FASetup = (username) =>
-  api.post(`/api/auth/2fa/setup?username=${username}`);
+export const request2FASetup = () => api.post("/api/auth/2fa/setup");
+export const cancel2FASetup = () => api.delete("/api/auth/2fa/setup");
 
 export function confirm2FAVerify({ username, otp_code, otp_code_secret }) {
   return api.post("/api/auth/2fa/verify", {
@@ -152,13 +152,16 @@ export function confirm2FAVerify({ username, otp_code, otp_code_secret }) {
 
 
 
-export const disable2FA = (username) =>
-  api.post(`/api/auth/2fa/disable?username=${username}`, { enable: false });
+export const disable2FA = (otpCode) =>
+  api.post("/api/auth/2fa/disable", { otp_code: otpCode });
+
+export const getCurrentAccount = () => api.get("/api/auth/me");
 
 // -----------------------
 // Chat API
 // -----------------------
-export const postChat = (payload) => api.post("/api/chat", payload);
+export const postChat = (payload) =>
+  api.post("/api/chat", payload, { timeout: 180_000 });
 
 // -----------------------
 // History / Analysis

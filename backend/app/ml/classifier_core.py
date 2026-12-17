@@ -7,6 +7,7 @@ to independently classify a message as a crisis.
 import difflib
 import logging
 import threading
+import time
 from typing import Any, Dict, Tuple
 
 import numpy as np
@@ -144,6 +145,7 @@ _classifier_cache = {"model": None, "tokenizer": None, "labels": None, "device":
 # asyncio.Lock) is correct here because load_classifier runs synchronously
 # inside asyncio.to_thread worker threads, not on the event loop.
 _classifier_lock = threading.Lock()
+_classifier_inference_lock = threading.Lock()
 
 _embedding_model = None
 _embedding_method = None
@@ -176,6 +178,7 @@ def init_embeddings():
         return
 
     if _HAS_SENTENCE_TRANSFORMERS:
+        logger.info("Loading Hugging Face sentence embedding model: repo=all-MiniLM-L6-v2")
         try:
             model = SentenceTransformer("all-MiniLM-L6-v2")
             _embedding_model = model
@@ -184,7 +187,9 @@ def init_embeddings():
             logger.info("[features] Using sentence-transformers")
             return
         except Exception:
-            pass
+            logger.exception(
+                "Sentence embedding model load failed; trying TF-IDF fallback"
+            )
 
     if _HAS_SKLEARN_TFIDF:
         try:
@@ -223,8 +228,14 @@ def load_classifier(model_name=CLASSIFIER_MODEL):
                 _classifier_cache["device"],
             )
 
-        tokenizer = AutoTokenizer.from_pretrained(model_name)
-        model = AutoModelForSequenceClassification.from_pretrained(model_name)
+        started = time.monotonic()
+        logger.info("Loading Hugging Face classifier: repo=%s", model_name)
+        try:
+            tokenizer = AutoTokenizer.from_pretrained(model_name)
+            model = AutoModelForSequenceClassification.from_pretrained(model_name)
+        except Exception:
+            logger.exception("Hugging Face classifier load failed: repo=%s", model_name)
+            raise
 
         device = _get_device()
         model.to(device).eval()
@@ -244,7 +255,12 @@ def load_classifier(model_name=CLASSIFIER_MODEL):
             }
         )
 
-        logger.info(f"[features] Loaded classifier {model_name} on {device}")
+        logger.info(
+            "Hugging Face classifier loaded: repo=%s device=%s elapsed_ms=%d",
+            model_name,
+            device,
+            int((time.monotonic() - started) * 1000),
+        )
         return model, tokenizer, _classifier_cache["labels"], device
 
 
@@ -352,18 +368,18 @@ def predict_sentiment_and_emotion(text: str) -> Dict:
     except Exception:
         return {"user_sentiment": 0.0, "emotion_labels": "unknown(0.00)"}
 
-    # tokenize
-    inputs = tokenizer(
-        text,
-        return_tensors="pt",
-        truncation=True,
-        padding=True,
-    ).to(device)
+    # Fast tokenizers and the shared model are not safe for concurrent calls.
+    with _classifier_inference_lock:
+        inputs = tokenizer(
+            text,
+            return_tensors="pt",
+            truncation=True,
+            padding=True,
+        ).to(device)
 
-    # model inference
-    with torch.no_grad():
-        logits = model(**inputs).logits
-        probs = torch.softmax(logits, dim=-1).cpu().numpy()[0]
+        with torch.no_grad():
+            logits = model(**inputs).logits
+            probs = torch.softmax(logits, dim=-1).cpu().numpy()[0]
 
     # ===========================
     # CASE 1 — BINARY CLASSIFIER

@@ -69,6 +69,6 @@ class TwoFAVerifyRequest(BaseModel):
 
 
 class TwoFAToggleRequest(BaseModel):
-    """Requested enabled state for the legacy two-factor toggle endpoint."""
+    """Authenticator code required to disable two-factor authentication."""
 
-    enable: bool
+    otp_code: str

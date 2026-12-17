@@ -9,13 +9,11 @@ def _build_health_response(app):
     state = app.state
     model_ready = bool(getattr(state, "model_ready", False))
     database_ready = bool(getattr(state, "database_ready", False))
-    classifier_ready = bool(getattr(state, "classifier_ready", False))
-    embedder_ready = bool(getattr(state, "embedder_ready", False))
     failed = bool(
         getattr(state, "model_error", False)
         or getattr(state, "database_error", False)
     )
-    if model_ready and database_ready and classifier_ready and embedder_ready:
+    if model_ready and database_ready:
         status = "ready"
     elif failed:
         status = "error"
@@ -26,8 +24,6 @@ def _build_health_response(app):
         "status": status,
         "model_ready": model_ready,
         "database_ready": database_ready,
-        "classifier_ready": classifier_ready,
-        "embedder_ready": embedder_ready,
         "indexes_ready": bool(getattr(state, "indexes_ready", False)),
     }
 

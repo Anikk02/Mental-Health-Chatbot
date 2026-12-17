@@ -188,8 +188,18 @@ class AuthService:
         )
         return {"ok": True}
 
-    async def disable_2fa(self, user):
-        """Disable an authenticated user's two-factor authentication."""
+    async def disable_2fa(self, user, otp_code):
+        """Disable 2FA only after verifying a current authenticator code."""
+        encrypted_secret = user.get("two_fa_secret_encrypted")
+        secret = (
+            decrypt_secret(encrypted_secret)
+            if encrypted_secret
+            else user.get("two_fa_secret")
+        )
+        if not user.get("two_fa_enabled") or not secret:
+            raise AuthError(400, "2FA not enabled")
+        if not pyotp.TOTP(secret).verify(otp_code, valid_window=1):
+            raise AuthError(400, "Invalid OTP")
         await self.users.clear_two_factor_secret(user["_id"])
         return {"ok": True}
 
@@ -201,6 +211,13 @@ class AuthService:
             name=user["username"], issuer_name="Lamira"
         )
         return {"otp_auth_url": uri, "secret": secret}
+
+    async def cancel_2fa_setup(self, user):
+        """Remove an authenticated user's pending two-factor setup secret."""
+        await self.temporary_tokens.delete_for_user_purpose(
+            user["_id"], "2fa_setup"
+        )
+        return {"ok": True}
 
     async def verify_2fa(
         self,

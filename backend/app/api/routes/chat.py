@@ -14,7 +14,6 @@ from fastapi import (
 from ..deps import get_current_user_optional
 from ...core.exceptions import ModelNotReadyError
 from ...db.repositories import ChatRepository
-from ...ml.embedder import Embedder
 from ...models.schemas.chat import ChatRequest, ChatResponse
 from ...services.chat_service import ChatService
 
@@ -22,17 +21,10 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 service = ChatService()
 repo = ChatRepository()
-embedder = Embedder()
 
 
 async def persist_chat_turn(doc):
-    """Add an embedding when possible, then save the completed chat turn."""
-    try:
-        doc["embedding"] = (await embedder.embed([doc["user_input"]]))[0]
-    except Exception:
-        # Persistence should continue even if optional semantic embedding fails.
-        doc["embedding"] = None
-
+    """Save the completed chat turn without computing retrieval embeddings."""
     try:
         await repo.save_message(doc)
     except Exception:

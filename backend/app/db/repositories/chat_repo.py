@@ -25,54 +25,6 @@ class ChatRepository:
         )
         return [document async for document in cursor]
 
-    async def get_recent_session_turns(self, user_id, session_id, limit=10):
-        """Return the newest turns for a specific user and chat session."""
-        cursor = (
-            self.collection.find(
-                {"user_id": user_id, "session_id": session_id}
-            )
-            .sort("created_at", -1)
-            .limit(limit)
-        )
-        return [document async for document in cursor]
-
-    async def search_by_embedding(self, user_id, embedding, top_k=5):
-        """Rank recent user turns by cosine similarity to a query embedding."""
-        import numpy as np
-
-        projection = {
-            "embedding": 1,
-            "user_input": 1,
-            "chatbot_output": 1,
-            "model_response": 1,
-            "created_at": 1,
-        }
-        cursor = (
-            self.collection.find(
-                {"user_id": user_id, "embedding": {"$exists": True}},
-                projection,
-            )
-            .sort("created_at", -1)
-            .limit(1000)
-        )
-        rows = [document async for document in cursor]
-        if not rows:
-            return []
-
-        query = np.asarray(embedding, dtype=float)
-        query_norm = np.linalg.norm(query)
-        scored = []
-        for row in rows:
-            vector = np.asarray(row.get("embedding", []), dtype=float)
-            vector_norm = np.linalg.norm(vector)
-            if vector.shape != query.shape or not query_norm or not vector_norm:
-                continue
-            similarity = float(np.dot(query, vector) / (query_norm * vector_norm))
-            scored.append((similarity, row))
-
-        ranked = sorted(scored, key=lambda item: item[0], reverse=True)
-        return [row for _, row in ranked[:top_k]]
-
     async def get_mood_aggregation(self, user_id, limit=200):
         """Aggregate mood, triggers, risk, and escalation for one user."""
         labels = {

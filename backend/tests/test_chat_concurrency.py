@@ -13,42 +13,21 @@ class SleepyModelManager:
 
 
 class FastClassifier:
-    """Return features instantly without loading any real classifier model."""
-
     async def extract_features(self, text):
-        return {"emotion_labels": "neutral(0.50)", "user_sentiment": 0.0}
-
-
-class FakeEmbedder:
-    """Return a fixed vector without loading any real embedding model."""
-
-    async def embed(self, texts):
-        return [[0.1, 0.2, 0.3] for _ in texts]
-
-
-class EmptyChatRepo:
-    """Serve no conversation history, without touching a real database."""
-
-    async def get_recent_session_turns(self, user_id, session_id, limit=10):
-        return []
-
-    async def search_by_embedding(self, user_id, embedding, top_k=5):
-        return []
-
-    async def save_message(self, doc):
-        return None
+        return {
+            "emotion_labels": "unknown",
+            "user_sentiment": 0.0,
+            "trigger_word": "none",
+            "trigger_words": [],
+            "risk_intensity_score": 0.0,
+            "safety_flag": 0,
+            "assessment_raw": {},
+        }
 
 
 def make_service():
     """Build a ChatService wired entirely to fakes for concurrency testing."""
-    service = ChatService(
-        model=SleepyModelManager(),
-        classifier=FastClassifier(),
-        chat_repo=EmptyChatRepo(),
-        embedder=FakeEmbedder(),
-    )
-    service.classifier_ready = True
-    return service
+    return ChatService(model=SleepyModelManager(), classifier=FastClassifier())
 
 
 async def test_concurrent_chat_turns_overlap_instead_of_serializing():

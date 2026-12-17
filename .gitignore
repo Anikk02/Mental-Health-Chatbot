@@ -87,3 +87,5 @@ trained-mentalchat-model/
 Dockerfile
 .dockerignor
 backend/.dockerignore
+chatbot/
+.editorconfig

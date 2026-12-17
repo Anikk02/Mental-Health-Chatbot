@@ -1,15 +1,15 @@
-"""Coordinate safety analysis, RAG context, generation, and chat persistence."""
+"""Generate replies directly from Lamira's configured fine-tuned model."""
 import asyncio
+import logging
 import re
 from datetime import datetime
 
 from ..core.exceptions import ModelNotReadyError
-from ..db.repositories import ChatRepository
 from ..ml.classifier import SentimentClassifier
 from ..ml.crisis_detector import CrisisDetector
-from ..ml.embedder import Embedder
 from ..ml.model_manager import ModelManager
-from ..rag.engine import RAGEngine
+
+logger = logging.getLogger(__name__)
 
 
 def analyze_response_metrics(bot_response: str, user_input: str) -> dict:
@@ -42,69 +42,39 @@ def analyze_response_metrics(bot_response: str, user_input: str) -> dict:
 
 
 class ChatService:
-    """Run a chat turn and return the generated response plus its DB record."""
+    """Pass each user message directly to the configured fine-tuned model."""
 
-    def __init__(
-        self,
-        model=None,
-        classifier=None,
-        chat_repo=None,
-        embedder=None,
-        rag=None,
-    ):
-        """Accept replaceable services to keep orchestration dependencies clear."""
+    def __init__(self, model=None, classifier=None):
         self.model = model or ModelManager()
         self.classifier = classifier or SentimentClassifier()
-        self.repo = chat_repo or ChatRepository()
-        self.embedder = embedder or Embedder()
-        self.rag = rag or RAGEngine(self.repo, self.embedder)
         self.crisis = CrisisDetector()
-        self.classifier_ready = False
-        self.embedder_ready = False
 
     async def process(self, user, session_id: str, user_input: str):
-        """Analyze an input, generate a reply, and prepare a persisted chat row."""
+        """Generate from raw user text and prepare the persisted chat record."""
         crisis_result = self.crisis.detect(user_input)
         crisis = crisis_result.detected
-        identity_question = self.rag.identity.is_identity_question(user_input)
-        greeting = self.rag.greetings.is_greeting(user_input)
-
         if crisis:
             features = self._crisis_features(crisis_result)
-        elif identity_question or greeting:
-            # Identity and greetings use RAG instructions instead of emotion scoring.
-            features = {}
         else:
-            if not self.classifier_ready:
-                raise ModelNotReadyError("Classifier is still loading")
             try:
                 features = await self.classifier.extract_features(user_input)
             except Exception:
-                # Classification enriches a turn but should not block supportive chat.
+                logger.exception("Chat sentiment analysis failed; continuing without it")
                 features = {}
-
-        sentiment = {
-            "emotion_labels": features.get("emotion_labels", "unknown"),
-            "user_sentiment": features.get("user_sentiment", 0),
-        }
-        analysis = {
-            "emotion": sentiment["emotion_labels"],
-            "risk_intensity": features.get("risk_intensity_score", 0),
-        }
         user_id = user.get("_id") if user else f"guest:{session_id}"
-        prompt = await self.rag.augment_prompt(
-            user_id,
-            session_id,
-            user_input,
-            analysis,
-            crisis_result.severity,
-        )
 
+        logger.info(
+            "Sending raw user input to fine-tuned chat model: input_chars=%d",
+            len(user_input),
+        )
         try:
-            reply = await self.model.generate(prompt)
+            reply = await self.model.generate(user_input)
         except Exception as exc:
             if crisis:
-                reply = self.rag.crisis_fallback()
+                logger.exception(
+                    "Model generation failed during crisis turn; using safety fallback"
+                )
+                reply = self._crisis_fallback()
             else:
                 raise ModelNotReadyError(
                     "Chat model could not generate a response"
@@ -116,21 +86,12 @@ class ChatService:
             user_input,
         )
         assessment = features.get("assessment_raw", {})
-        if crisis:
-            intent_type = "crisis"
-        elif greeting:
-            intent_type = "greeting"
-        elif identity_question:
-            intent_type = "identity"
-        else:
-            intent_type = "conversation"
         row = {
             "user_id": user_id,
             "session_id": session_id,
             "user_input": user_input,
-            "embedding": None,
-            "emotion_labels": sentiment["emotion_labels"],
-            "user_sentiment": float(sentiment["user_sentiment"]),
+            "emotion_labels": features.get("emotion_labels", "unknown"),
+            "user_sentiment": float(features.get("user_sentiment", 0.0)),
             "trigger_word": features.get("trigger_word", "none"),
             "trigger_words": features.get(
                 "trigger_words", assessment.get("trigger_words", [])
@@ -145,11 +106,21 @@ class ChatService:
             "chatbot_output": reply,
             "model_response": reply,
             "crisis_flag": crisis,
-            "intent_type": intent_type,
+            "escalation_action": features.get("escalation_action", "none"),
+            "intent_type": "crisis" if crisis else "conversation",
             "analysis_metrics": metrics,
             "created_at": datetime.utcnow(),
         }
         return reply, crisis, row
+
+    @staticmethod
+    def _crisis_fallback():
+        """Keep a brief emergency fallback if generation fails during a crisis."""
+        return (
+            "I'm sorry things feel so difficult. Your safety matters. If you may be "
+            "in immediate danger, contact your local emergency service or ask "
+            "someone you trust to stay with you while you get help."
+        )
 
     @staticmethod
     def _crisis_features(crisis_result):
@@ -164,7 +135,9 @@ class ChatService:
         }
         return {
             "emotion_labels": "unknown",
-            "user_sentiment": -0.6 if crisis_result.severity == "medium" else -1.0,
+            "user_sentiment": (
+                -0.6 if crisis_result.severity == "medium" else -1.0
+            ),
             "trigger_word": (
                 crisis_result.trigger_words[0]
                 if crisis_result.trigger_words

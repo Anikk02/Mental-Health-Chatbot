@@ -68,6 +68,18 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends()):
     return await translate(auth.login(form_data.username, form_data.password))
 
 
+@router.get("/me")
+async def current_account(user=Depends(get_current_user)):
+    """Return only the current authenticated user's public account details."""
+    return {
+        "id": str(user["_id"]),
+        "username": user["username"],
+        "email": user["email"],
+        "is_email_verified": bool(user.get("is_email_verified", False)),
+        "two_fa_enabled": bool(user.get("two_fa_enabled", False)),
+    }
+
+
 @router.post("/refresh")
 async def refresh(payload: RefreshRequest):
     """Exchange a single-use refresh token for a new token pair."""
@@ -136,6 +148,12 @@ async def twofa_setup(user=Depends(get_current_user)):
     return await translate(auth.setup_2fa(user))
 
 
+@router.delete("/2fa/setup")
+async def cancel_twofa_setup(user=Depends(get_current_user)):
+    """Cancel an authenticated user's pending two-factor setup flow."""
+    return await translate(auth.cancel_2fa_setup(user))
+
+
 @router.post("/2fa/verify")
 async def twofa_verify(
     payload: TwoFAVerifyRequest,
@@ -157,8 +175,8 @@ async def twofa_disable(
     payload: TwoFAToggleRequest,
     user = Depends(get_current_user),
 ):
-    """Disable an authenticated user's two-factor authentication."""
-    return await translate(auth.disable_2fa(user))
+    """Disable 2FA after the current authenticator code is verified."""
+    return await translate(auth.disable_2fa(user, payload.otp_code))
 
 
 def auth_frontend():
